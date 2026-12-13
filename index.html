@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review Insights</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e2e2de;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;   /* rating line, star bars, praise */
+    --series-2: #f47230;   /* complaints */
+    --accent: #257de0;
+    --chip: #eef3fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --accent: #338ced;
+      --chip: #1d2735;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text-primary); }
+  header { padding: 24px 32px 8px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+  h1 { margin: 0; font-size: 24px; }
+  h2 { margin: 0 0 4px; font-size: 16px; }
+  .sub { color: var(--text-secondary); margin: 2px 0 0; font-size: 14px; }
+  main { padding: 8px 32px 48px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+  .span-12 { grid-column: span 12; } .span-8 { grid-column: span 8; } .span-4 { grid-column: span 4; } .span-3 { grid-column: span 3; }
+  @media (max-width: 900px) { .span-8, .span-4, .span-3 { grid-column: span 12; } main, header { padding-left: 16px; padding-right: 16px; } }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, .btn { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text], input[type=password], select { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); width: 100%; }
+  label { font-size: 13px; color: var(--text-secondary); display: block; margin: 10px 0 4px; }
+  .kpi-value { font-size: 32px; font-weight: 650; line-height: 1.1; margin-top: 6px; }
+  .kpi-label { font-size: 13px; color: var(--text-secondary); }
+  .kpi-note { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+  svg text { fill: var(--text-secondary); font-size: 12px; }
+  svg .value-label { fill: var(--text-primary); }
+  .tooltip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1); padding: 6px 10px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .1s; z-index: 10; max-width: 260px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-secondary); margin: 4px 0 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  details { margin-top: 8px; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+  .review { border-top: 1px solid var(--border); padding: 14px 0; }
+  .review:first-child { border-top: 0; }
+  .review-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .stars { color: #f2a600; letter-spacing: 1px; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .tag { font-size: 12px; background: var(--chip); padding: 2px 8px; border-radius: 99px; color: var(--text-primary); }
+  .draft { margin-top: 10px; background: var(--bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .draft textarea { width: 100%; min-height: 80px; font: inherit; background: transparent; color: var(--text-primary); border: 0; resize: vertical; }
+  .draft-meta { font-size: 12px; color: var(--text-secondary); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+  .filter-row select { width: auto; }
+  .notice { font-size: 13px; color: var(--text-secondary); }
+  .error { color: #ec4647; font-size: 13px; }
+  .theme-row { cursor: pointer; }
+  .theme-row:hover rect.hit { fill: var(--grid); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Review Insights</h1>
+    <p class="sub" id="subtitle">Google review dashboard and reply drafter</p>
+  </div>
+  <div class="controls">
+    <button id="loadSample">Load sample data</button>
+    <label class="btn" style="margin:0;color:var(--text-primary)">Upload CSV<input id="fileInput" type="file" accept=".csv,text/csv" hidden></label>
+    <button id="downloadTemplate">CSV template</button>
+  </div>
+</header>
+
+<main>
+  <div class="card span-3"><div class="kpi-label">Average rating</div><div class="kpi-value" id="kpiAvg">-</div><div class="kpi-note" id="kpiAvgNote"></div></div>
+  <div class="card span-3"><div class="kpi-label">Last 3 months</div><div class="kpi-value" id="kpiRecent">-</div><div class="kpi-note" id="kpiRecentNote"></div></div>
+  <div class="card span-3"><div class="kpi-label">Total reviews</div><div class="kpi-value" id="kpiCount">-</div><div class="kpi-note" id="kpiCountNote"></div></div>
+  <div class="card span-3"><div class="kpi-label">Top complaint</div><div class="kpi-value" id="kpiComplaint" style="font-size:22px">-</div><div class="kpi-note" id="kpiComplaintNote"></div></div>
+
+  <section class="card span-8">
+    <h2>Rating trend</h2>
+    <p class="sub" id="trendSummary">Average star rating by month</p>
+    <div id="trendChart"></div>
+    <details><summary>Show as table</summary><div id="trendTable"></div></details>
+  </section>
+
+  <section class="card span-4">
+    <h2>Star breakdown</h2>
+    <p class="sub">Number of reviews at each rating</p>
+    <div id="starChart"></div>
+  </section>
+
+  <section class="card span-12">
+    <h2>What customers talk about</h2>
+    <p class="sub">Mentions in 4-5 star reviews (praise) and 1-2 star reviews (complaints). Click a theme to see those reviews.</p>
+    <div class="legend"><span style="--c:var(--series-1)">Praise</span><span style="--c:var(--series-2)">Complaint</span></div>
+    <div id="themeChart"></div>
+  </section>
+
+  <section class="card span-8">
+    <h2>Reviews</h2>
+    <div class="filter-row">
+      <select id="filterStars" aria-label="Filter by rating">
+        <option value="all">All ratings</option>
+        <option value="low">1-2 stars</option>
+        <option value="mid">3 stars</option>
+        <option value="high">4-5 stars</option>
+      </select>
+      <select id="filterTheme" aria-label="Filter by theme"><option value="all">All themes</option></select>
+      <span class="notice" id="reviewCount"></span>
+    </div>
+    <div id="reviewList" style="max-height:720px;overflow-y:auto;padding-right:8px"></div>
+  </section>
+
+  <section class="card span-4">
+    <h2>Reply settings</h2>
+    <p class="sub">Replies are professional and brief: two or three sentences.</p>
+    <label for="bizName">Business name</label>
+    <input id="bizName" type="text" value="Northgate Scrubs &amp; Uniforms">
+    <label for="signOff">Sign replies as</label>
+    <input id="signOff" type="text" value="The Northgate team">
+    <label for="apiKey">Claude API key (optional)</label>
+    <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
+    <p class="notice">With a key, Claude writes each draft. Without one, the tool uses a built-in template. The key stays in this browser tab only: it is never saved or sent anywhere except Anthropic's API.</p>
+    <label for="model">Model</label>
+    <select id="model">
+      <option value="claude-haiku-5-5">Claude Haiku 5.5 (fast, low cost)</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (higher quality)</option>
+    </select>
+  </section>
+</main>
+
+<div class="tooltip" id="tooltip" role="status"></div>
+
+<script>
+const SAMPLE_CSV = "date,reviewer,rating,text\n2026-01-06,Maria L.,5,\"Great selection of brands and the staff helped me find the right size for my petite frame. Will be back.\"\n2026-01-14,Derek W.,5,\"Fast checkout and the embroidery on my scrubs came out perfect. Logo looks great.\"\n2026-01-23,Ashley P.,4,\"Good quality scrubs and fair prices. Parking was a little tight but the store was clean.\"\n2026-01-29,Nina R.,5,\"Friendly staff, comfortable fabric, and they had every color my hospital requires.\"\n2026-02-04,Kevin T.,4,\"Nice selection. Prices are a bit higher than online but worth it to try things on.\"\n2026-02-12,Priya S.,5,\"The associate spent 20 minutes helping me with sizing. Super helpful and patient.\"\n2026-02-20,Jordan B.,5,\"Love the soft fabric on the joggers. Great value during the sale.\"\n2026-02-27,Carmen G.,3,\"Decent store but they were out of stock in my size in navy. Had to order it.\"\n2026-03-05,Tyler M.,5,\"Quick in and out, friendly service, and the embroidery was done in two days.\"\n2026-03-13,Lauren K.,4,\"Comfortable scrubs that hold up in the wash. Selection of tall sizes could be bigger.\"\n2026-03-21,Hannah C.,5,\"Best uniform store around. Staff knows the hospital dress codes and color rules.\"\n2026-03-30,Marcus J.,4,\"Good prices for nursing students with the discount. Helpful staff.\"\n2026-04-07,Olivia N.,5,\"Exchange was easy and the manager was very friendly about it.\"\n2026-04-15,Samuel D.,4,\"Solid quality and fit. Line was a bit long on Saturday.\"\n2026-04-24,Grace H.,5,\"Found the exact brand and color my clinic needs. Great service.\"\n2026-05-03,Ethan F.,2,\"Waited 25 minutes in line at checkout with only one register open. Too slow.\"\n2026-05-11,Sofia V.,3,\"Scrubs are good quality but my embroidery order took three weeks instead of one.\"\n2026-05-19,Brandon L.,2,\"Out of stock in almost every size I needed. Disappointing selection this month.\"\n2026-05-28,Rachel A.,4,\"Staff was helpful even though the store was really busy with the nursing school rush.\"\n2026-06-04,Chris O.,1,\"My embroidery had the wrong name spelled on it and they wanted me to wait another two weeks.\"\n2026-06-12,Megan E.,2,\"Sizing runs small on the new brand and the return line was long.\"\n2026-06-19,Jason Y.,3,\"Prices went up and the selection is thinner than before. Staff was still friendly.\"\n2026-06-27,Taylor S.,2,\"Rude employee at the register and a long wait. Used to love this store.\"\n2026-07-06,Aaliyah M.,3,\"Comfortable fabric but they were out of my size in two colors.\"\n2026-07-14,Daniel R.,2,\"Ordered embroidery for my whole team and it was late and the logo was crooked.\"\n2026-07-22,Emily W.,4,\"Manager fixed my embroidery issue quickly and gave me a discount. Appreciated it.\"\n2026-07-30,Noah P.,3,\"Okay experience. Checkout was slow but the scrubs fit well.\"\n2026-08-07,Isabella K.,2,\"Too expensive for the quality. The fabric pilled after a few washes.\"\n2026-08-15,Luis F.,4,\"They restocked the tall sizes finally. Good fit and helpful staff.\"\n2026-08-24,Chloe B.,3,\"Long line during back to school but staff was trying their best.\"\n2026-09-02,Andre H.,4,\"Embroidery turnaround is back to one week. Logo looked clean.\"\n2026-09-10,Zoe T.,5,\"Friendly service and great selection again. Glad they hired more staff.\"\n2026-09-19,Ryan G.,4,\"Good value on the scrub sets. Fit was true to size.\"\n2026-09-28,Mia C.,5,\"Quick checkout with the new second register. Very helpful associate.\"\n2026-10-06,Jacob L.,5,\"Easy exchange and the staff helped me find a better fit.\"\n2026-10-15,Ava D.,4,\"Nice quality and soft fabric. A little pricey but worth it.\"\n2026-10-24,Elijah S.,5,\"Embroidery done in five days and spelled perfectly. Great service.\"\n2026-11-03,Lily M.,5,\"Huge selection of colors and every size in stock. Love this store.\"\n2026-11-12,Mason R.,4,\"Friendly staff and good prices during the holiday sale.\"\n2026-11-21,Harper J.,5,\"Comfortable scrubs that fit perfectly. Fast and friendly checkout.\"\n2026-12-02,Logan K.,5,\"Bought gifts for my whole unit. Staff was super helpful with sizing.\"\n2026-12-09,Ella N.,4,\"Great quality and selection. Parking is still hard on weekends.\"\n";
+
+// Themes for a scrubs and uniform shop. Each theme is matched by keywords in the review text.
+const THEMES = [
+  { name: "Staff & service",    words: ["staff", "helpful", "friendly", "rude", "service", "employee", "associate", "manager", "patient"] },
+  { name: "Fit & sizing",       words: ["fit", "size", "sizing", "petite", "tall", "runs small", "runs large", "true to size"] },
+  { name: "Selection & stock",  words: ["selection", "out of stock", "in stock", "restock", "colors", "color", "brand", "brands"] },
+  { name: "Wait & checkout",    words: ["wait", "waited", "line", "checkout", "register", "slow", "quick", "fast"] },
+  { name: "Embroidery",         words: ["embroidery", "embroidered", "logo", "spelled", "monogram"] },
+  { name: "Price & value",      words: ["price", "prices", "pricey", "expensive", "value", "sale", "discount", "worth"] },
+  { name: "Quality & comfort",  words: ["quality", "fabric", "comfortable", "soft", "wash", "washes", "pilled", "hold up"] },
+  { name: "Returns & exchanges",words: ["return", "exchange", "refund"] },
+];
+
+let reviews = [];
+const $ = id => document.getElementById(id);
+const tip = $("tooltip");
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+// ---------- CSV parsing ----------
+function parseCSV(text) {
+  const rows = []; let row = [], field = "", inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') inQuotes = false;
+      else field += c;
+    } else if (c === '"') inQuotes = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some(f => f.trim() !== "")) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some(f => f.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+function toReviews(text) {
+  const rows = parseCSV(text);
+  if (rows.length < 2) throw new Error("The file has no review rows.");
+  const header = rows[0].map(h => h.trim().toLowerCase());
+  const find = names => header.findIndex(h => names.includes(h));
+  const iDate = find(["date", "review date", "created"]);
+  const iName = find(["reviewer", "name", "author", "customer"]);
+  const iRating = find(["rating", "stars", "star rating", "score"]);
+  const iText = find(["text", "review", "comment", "review text"]);
+  if (iDate < 0 || iRating < 0 || iText < 0) throw new Error("The CSV needs date, rating and text columns. Download the template to see the format.");
+  const out = [];
+  for (const r of rows.slice(1)) {
+    const date = new Date(r[iDate]);
+    const rating = Math.round(Number(r[iRating]));
+    if (isNaN(date) || !(rating >= 1 && rating <= 5)) continue; // skip bad rows
+    const text = (r[iText] || "").trim();
+    out.push({ date, rating, text, reviewer: iName >= 0 ? (r[iName] || "").trim() || "Customer" : "Customer", themes: detectThemes(text) });
+  }
+  if (!out.length) throw new Error("No rows had a valid date and a 1-5 rating.");
+  return out.sort((a, b) => b.date - a.date);
+}
+
+function detectThemes(text) {
+  const t = " " + text.toLowerCase().replace(/[^a-z\s]/g, " ") + " ";
+  return THEMES.filter(th => th.words.some(w => t.includes(" " + w + " "))).map(th => th.name);
+}
+
+// ---------- helpers ----------
+const avg = arr => arr.reduce((s, x) => s + x, 0) / arr.length;
+const fmt = n => n.toFixed(2);
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+function showTip(evt, html) { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = Math.min(evt.clientX + 12, innerWidth - 270) + "px"; tip.style.top = (evt.clientY + 12) + "px"; }
+function hideTip() { tip.style.opacity = 0; }
+const escapeHTML = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function monthly() {
+  const map = new Map();
+  for (const r of reviews) {
+    const key = r.date.getFullYear() + "-" + String(r.date.getMonth() + 1).padStart(2, "0");
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(r.rating);
+  }
+  return [...map.entries()].sort().map(([key, ratings]) => {
+    const [y, m] = key.split("-").map(Number);
+    return { key, label: MONTHS[m - 1] + " " + String(y).slice(2), avg: avg(ratings), n: ratings.length };
+  });
+}
+
+// ---------- KPIs ----------
+function renderKPIs() {
+  const all = avg(reviews.map(r => r.rating));
+  $("kpiAvg").textContent = fmt(all) + " ★";
+  $("kpiAvgNote").textContent = "across all reviews";
+  const latest = reviews[0].date;
+  const cutoff = new Date(latest); cutoff.setMonth(cutoff.getMonth() - 3);
+  const recent = reviews.filter(r => r.date > cutoff);
+  const prior = reviews.filter(r => r.date <= cutoff);
+  const rAvg = avg(recent.map(r => r.rating));
+  $("kpiRecent").textContent = fmt(rAvg) + " ★";
+  const diff = rAvg - all;
+  $("kpiRecentNote").textContent = (diff >= 0 ? "▲ " : "▼ ") + Math.abs(diff).toFixed(2) + " vs. overall (" + recent.length + " reviews)";
+  $("kpiCount").textContent = reviews.length;
+  const first = reviews[reviews.length - 1].date;
+  $("kpiCountNote").textContent = first.toLocaleDateString(undefined, { month: "short", year: "numeric" }) + " to " + latest.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  const counts = themeCounts();
+  const top = [...counts].sort((a, b) => b.complaint - a.complaint)[0];
+  $("kpiComplaint").textContent = top && top.complaint ? top.name : "None";
+  $("kpiComplaintNote").textContent = top && top.complaint ? top.complaint + " mentions in 1-2 star reviews" : "no 1-2 star reviews";
+}
+
+// ---------- Rating trend (line) ----------
+function renderTrend() {
+  const data = monthly();
+  const box = $("trendChart"); box.innerHTML = "";
+  const W = box.clientWidth || 600, H = 240, m = { t: 14, r: 16, b: 28, l: 34 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Average rating by month" });
+  const x = i => m.l + (data.length === 1 ? iw / 2 : (i / (data.length - 1)) * iw);
+  const y = v => m.t + (1 - (v - 1) / 4) * ih;
+  for (let v = 1; v <= 5; v++) {
+    svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)" }));
+    const t = svgEl("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }); t.textContent = v + "★"; svg.append(t);
+  }
+  const step = Math.ceil(data.length / 12);
+  data.forEach((d, i) => { if (i % step === 0) { const t = svgEl("text", { x: x(i), y: H - 8, "text-anchor": i === 0 ? "start" : i === data.length - 1 ? "end" : "middle" }); t.textContent = d.label; svg.append(t); } });
+  svg.append(svgEl("path", { d: data.map((d, i) => (i ? "L" : "M") + x(i) + "," + y(d.avg)).join(""), fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round" }));
+  const dots = data.map((d, i) => { const c = svgEl("circle", { cx: x(i), cy: y(d.avg), r: 4, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2 }); svg.append(c); return c; });
+  // label the lowest and the latest month only
+  const lowI = data.reduce((b, d, i) => d.avg < data[b].avg ? i : b, 0);
+  [lowI, data.length - 1].forEach((i, k) => {
+    if (k === 1 && i === lowI) return;
+    const t = svgEl("text", { x: x(i), y: y(data[i].avg) + (k === 0 ? 18 : -10), "text-anchor": i === data.length - 1 ? "end" : "middle", class: "value-label" });
+    t.textContent = fmt(data[i].avg); svg.append(t);
+  });
+  // crosshair + tooltip
+  const cross = svgEl("line", { y1: m.t, y2: m.t + ih, stroke: "var(--text-secondary)", "stroke-dasharray": "3 3", opacity: 0 });
+  svg.append(cross);
+  const hit = svgEl("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" });
+  hit.addEventListener("mousemove", e => {
+    const rect = svg.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    let i = Math.round(((px - m.l) / iw) * (data.length - 1)); i = Math.max(0, Math.min(data.length - 1, i));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", 1);
+    dots.forEach((d, j) => d.setAttribute("r", j === i ? 6 : 4));
+    showTip(e, "<b>" + data[i].label + "</b><br>" + fmt(data[i].avg) + " ★ average<br>" + data[i].n + " review" + (data[i].n > 1 ? "s" : ""));
+  });
+  hit.addEventListener("mouseleave", () => { cross.setAttribute("opacity", 0); dots.forEach(d => d.setAttribute("r", 4)); hideTip(); });
+  svg.append(hit);
+  box.append(svg);
+  const low = data[lowI], last = data[data.length - 1];
+  $("trendSummary").textContent = "Average star rating by month. Lowest: " + low.label + " (" + fmt(low.avg) + "). Latest: " + last.label + " (" + fmt(last.avg) + ").";
+  $("trendTable").innerHTML = "<table><tr><th>Month</th><th>Average rating</th><th>Reviews</th></tr>" + data.map(d => "<tr><td>" + d.label + "</td><td>" + fmt(d.avg) + "</td><td>" + d.n + "</td></tr>").join("") + "</table>";
+}
+
+// ---------- Star breakdown (horizontal bars) ----------
+function renderStars() {
+  const box = $("starChart"); box.innerHTML = "";
+  const counts = [5, 4, 3, 2, 1].map(s => ({ s, n: reviews.filter(r => r.rating === s).length }));
+  const max = Math.max(...counts.map(c => c.n), 1);
+  const W = box.clientWidth || 300, rowH = 34, m = { l: 34, r: 64 }, H = rowH * 5 + 4;
+  const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Reviews by star rating" });
+  const bw = W - m.l - m.r;
+  counts.forEach((c, i) => {
+    const yy = i * rowH + 6, w = Math.max((c.n / max) * bw, c.n ? 4 : 0);
+    const lab = svgEl("text", { x: m.l - 8, y: yy + 15, "text-anchor": "end" }); lab.textContent = c.s + "★"; svg.append(lab);
+    svg.append(svgEl("rect", { x: m.l, y: yy, width: w, height: 20, rx: 4, fill: "var(--series-1)" }));
+    const pct = Math.round((c.n / reviews.length) * 100);
+    const v = svgEl("text", { x: m.l + w + 6, y: yy + 15, class: "value-label" }); v.textContent = c.n + " (" + pct + "%)"; svg.append(v);
+    const hit = svgEl("rect", { x: 0, y: yy - 4, width: W, height: rowH, fill: "transparent" });
+    hit.addEventListener("mousemove", e => showTip(e, "<b>" + c.s + " stars</b><br>" + c.n + " reviews (" + pct + "%)"));
+    hit.addEventListener("mouseleave", hideTip);
+    svg.append(hit);
+  });
+  box.append(svg);
+}
+
+// ---------- Themes (paired horizontal bars) ----------
+function themeCounts() {
+  return THEMES.map(th => ({
+    name: th.name,
+    praise: reviews.filter(r => r.rating >= 4 && r.themes.includes(th.name)).length,
+    complaint: reviews.filter(r => r.rating <= 2 && r.themes.includes(th.name)).length,
+  }));
+}
+
+function renderThemes() {
+  const box = $("themeChart"); box.innerHTML = "";
+  const data = themeCounts().filter(d => d.praise + d.complaint > 0).sort((a, b) => (b.praise + b.complaint) - (a.praise + a.complaint));
+  const max = Math.max(...data.map(d => Math.max(d.praise, d.complaint)), 1);
+  const W = box.clientWidth || 800, rowH = 44, m = { l: 150, r: 40 }, H = rowH * data.length;
+  const bw = W - m.l - m.r;
+  const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Praise and complaint mentions by theme" });
+  data.forEach((d, i) => {
+    const g = svgEl("g", { class: "theme-row" });
+    const yy = i * rowH;
+    g.append(svgEl("rect", { class: "hit", x: 0, y: yy, width: W, height: rowH - 4, rx: 6, fill: "transparent" }));
+    const lab = svgEl("text", { x: m.l - 12, y: yy + 25, "text-anchor": "end", class: "value-label" }); lab.textContent = d.name; g.append(lab);
+    [["praise", "var(--series-1)", 6], ["complaint", "var(--series-2)", 22]].forEach(([k, color, off]) => {
+      const w = Math.max((d[k] / max) * bw, d[k] ? 4 : 0);
+      g.append(svgEl("rect", { x: m.l, y: yy + off, width: w, height: 14, rx: 4, fill: color }));
+      const v = svgEl("text", { x: m.l + w + 6, y: yy + off + 11 }); v.textContent = d[k]; g.append(v);
+    });
+    g.addEventListener("mousemove", e => showTip(e, "<b>" + d.name + "</b><br>" + d.praise + " praise · " + d.complaint + " complaint<br>Click to filter reviews"));
+    g.addEventListener("mouseleave", hideTip);
+    g.addEventListener("click", () => { $("filterTheme").value = d.name; renderReviews(); $("reviewList").scrollTop = 0; $("reviewList").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    svg.append(g);
+  });
+  box.append(svg);
+}
+
+// ---------- Review list + reply drafts ----------
+function renderReviews() {
+  const stars = $("filterStars").value, theme = $("filterTheme").value;
+  const list = reviews.filter(r =>
+    (stars === "all" || (stars === "low" && r.rating <= 2) || (stars === "mid" && r.rating === 3) || (stars === "high" && r.rating >= 4)) &&
+    (theme === "all" || r.themes.includes(theme)));
+  $("reviewCount").textContent = list.length + " of " + reviews.length + " reviews";
+  const box = $("reviewList"); box.innerHTML = "";
+  for (const r of list) {
+    const div = document.createElement("div"); div.className = "review";
+    div.innerHTML =
+      '<div class="review-head"><div><b>' + escapeHTML(r.reviewer) + '</b> <span class="stars" aria-label="' + r.rating + ' stars">' + "★".repeat(r.rating) + "☆".repeat(5 - r.rating) + '</span></div>' +
+      '<span class="notice">' + r.date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) + '</span></div>' +
+      '<div>' + escapeHTML(r.text) + '</div>' +
+      '<div class="tags">' + r.themes.map(t => '<span class="tag">' + t + '</span>').join("") + '</div>';
+    const btn = document.createElement("button"); btn.textContent = "Draft reply";
+    const out = document.createElement("div");
+    btn.addEventListener("click", () => draftReply(r, btn, out));
+    div.append(btn, out);
+    box.append(div);
+  }
+}
+
+function templateReply(r) {
+  const biz = $("bizName").value.trim() || "our store", sign = $("signOff").value.trim() || "The team";
+  const first = r.reviewer.split(" ")[0];
+  const topic = r.themes[0] ? r.themes[0].split(" & ")[0].toLowerCase() : null;
+  if (r.rating >= 4) return "Thank you, " + first + ", for the kind review" + (topic ? " and for mentioning our " + topic : "") + ". We're glad you had a good experience at " + biz + " and look forward to seeing you again. - " + sign;
+  if (r.rating === 3) return "Thank you for the feedback, " + first + ". We're sorry your visit wasn't better" + (topic ? ", and we're sharing your comments about " + topic + " with our team" : "") + ". We hope to give you a five-star experience next time. - " + sign;
+  return "We're sorry, " + first + ", and thank you for letting us know" + (topic ? " about the " + topic + " issue" : "") + ". This isn't the experience we want for anyone at " + biz + ". Please contact the store manager so we can make it right. - " + sign;
+}
+
+async function claudeReply(r, key) {
+  const biz = $("bizName").value.trim() || "the business", sign = $("signOff").value.trim() || "The team";
+  const system =
+    "You write owner replies to Google reviews for " + biz + ", a medical scrubs and uniform shop. " +
+    "Tone: professional and brief. Write two or three sentences, then sign off as \"" + sign + "\". " +
+    "Thank the reviewer by first name. Mention one specific detail from their review. " +
+    "For 1-3 star reviews, apologize once without making excuses and invite them to contact the store manager. " +
+    "Never promise refunds, discounts or specific fixes, never mention other customers, and never include phone numbers, emails or prices. " +
+    "Return only the reply text.";
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": key,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
+    body: JSON.stringify({
+      model: $("model").value,
+      max_tokens: 300,
+      system,
+      messages: [{ role: "user", content: "Rating: " + r.rating + " of 5\nReviewer: " + r.reviewer + "\nReview: " + r.text }],
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error((data.error && data.error.message) || ("API error " + res.status));
+  return data.content.filter(b => b.type === "text").map(b => b.text).join("").trim();
+}
+
+async function draftReply(r, btn, out) {
+  const key = $("apiKey").value.trim();
+  btn.disabled = true; btn.textContent = key ? "Drafting with Claude..." : "Drafting...";
+  let text, source, error = "";
+  try {
+    if (key) { text = await claudeReply(r, key); source = "Drafted by " + $("model").selectedOptions[0].text.split(" (")[0]; }
+    else { text = templateReply(r); source = "Template draft (add an API key for Claude drafts)"; }
+  } catch (e) {
+    text = templateReply(r); source = "Template draft"; error = "Claude request failed: " + e.message;
+  }
+  out.innerHTML = '<div class="draft"><textarea aria-label="Reply draft"></textarea><div class="draft-meta"><span>' + escapeHTML(source) + ' · review before posting</span><button class="copy">Copy</button></div>' + (error ? '<div class="error">' + escapeHTML(error) + '</div>' : '') + '</div>';
+  out.querySelector("textarea").value = text;
+  out.querySelector(".copy").addEventListener("click", e => { navigator.clipboard.writeText(out.querySelector("textarea").value); e.target.textContent = "Copied"; });
+  btn.disabled = false; btn.textContent = "Redraft";
+}
+
+// ---------- wiring ----------
+function renderAll() {
+  $("filterTheme").innerHTML = '<option value="all">All themes</option>' + THEMES.map(t => '<option>' + t.name + '</option>').join("");
+  renderKPIs(); renderTrend(); renderStars(); renderThemes(); renderReviews();
+}
+function load(text, label) {
+  try { reviews = toReviews(text); $("subtitle").textContent = label + " · " + reviews.length + " reviews"; renderAll(); }
+  catch (e) { alert(e.message); }
+}
+$("loadSample").addEventListener("click", () => load(SAMPLE_CSV, "Sample data: Northgate Scrubs & Uniforms (fictional)"));
+$("fileInput").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => load(t, f.name)); e.target.value = ""; });
+$("downloadTemplate").addEventListener("click", () => {
+  const blob = new Blob(["date,reviewer,rating,text\n2026-01-15,Jane D.,5,\"Great service and fast checkout.\"\n"], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "review-template.csv"; a.click();
+});
+$("filterStars").addEventListener("change", renderReviews);
+$("filterTheme").addEventListener("change", renderReviews);
+let resizeTimer; addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (reviews.length) { renderTrend(); renderStars(); renderThemes(); } }, 150); });
+load(SAMPLE_CSV, "Sample data: Northgate Scrubs & Uniforms (fictional)");
+</script>
+</body>
+</html>
